@@ -1,0 +1,14 @@
+# 备份与稿件（不要把自己的小说和 Key 提交进仓库）
+*.backup.json
+novel-writing-studio-backup.json
+drafts/
+*.local.json
+.env
+.env.*
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/

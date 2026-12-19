@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>小说写作空间 · Novel Writing Studio</title>
+<meta name="description" content="单文件、本地优先的中文小说写作工具：书架、大纲、续写、润色、审核、导出。模型接口由你自己配置。">
+<style>
+:root{--bg:#f6f3ec;--card:#fffdf8;--ink:#2b2620;--muted:#7a7264;--line:#e4dccb;--accent:#9a3b26;--accent2:#1f5c4d;--danger:#b3261e;--radius:14px}
+@media(prefers-color-scheme:dark){:root{--bg:#171512;--card:#211e1a;--ink:#ece5d8;--muted:#a89d8a;--line:#3a352d;--accent:#e08a6d;--accent2:#6fc3ab}}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+header{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px calc(8px)}
+h1{font-size:19px;margin:0}h1 small{color:var(--muted);font-weight:400;font-size:12px;margin-left:6px}
+.tabs{display:flex;gap:6px;margin-top:10px;overflow-x:auto}
+.tabs button{flex:1;min-width:64px;padding:11px 4px;font-size:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;cursor:pointer}
+.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+main{max-width:920px;margin:0 auto;padding:14px 14px 90px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px}
+label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
+input,textarea,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:16px;font-family:inherit}
+textarea{line-height:1.85;resize:vertical}
+#body{min-height:46vh;font-size:17px}
+.bigrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.bigrow button,.wide{padding:16px 8px;font-size:18px;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.bigrow button:active,.wide:active{transform:scale(.98)}
+.primary{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important}
+.green{background:var(--accent2)!important;color:#fff!important;border-color:var(--accent2)!important}
+.danger{color:var(--danger)!important;border-color:var(--danger)!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.row button{padding:10px 14px;font-size:15px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.meta{color:var(--muted);font-size:13px}
+#status{position:fixed;left:12px;right:12px;bottom:12px;z-index:30;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;display:none;max-width:920px;margin:0 auto}
+#status button{float:right;margin-left:10px;padding:6px 12px;border-radius:8px;border:0;cursor:pointer}
+.listitem{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--card);cursor:pointer}
+.listitem.on{border-color:var(--accent);outline:1px solid var(--accent)}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);max-width:min(92vw,720px);width:100%;padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:50vh;overflow:auto}
+.kbd{font-size:12px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px}
+</style>
+</head>
+<body>
+<header>
+<h1>📖 小说写作空间<small>本地优先 · 模型自配</small></h1>
+<nav class="tabs" id="tabs">
+<button data-tab="write" class="on">写作</button>
+<button data-tab="outline">大纲</button>
+<button data-tab="audit">审核</button>
+<button data-tab="shelf">书架</button>
+<button data-tab="export">导出</button>
+<button data-tab="settings">设置</button>
+</nav>
+</header>
+<main>
+<!-- 写作 -->
+<section id="tab-write" class="on">
+<div class="card">
+<div class="meta" id="bookMeta"></div>
+<label>章节标题（小标题可随时换）</label>
+<input id="chapterTitle" placeholder="第1章 …">
+<label>正文 <span class="meta" id="wordCount"></span></label>
+<textarea id="body" placeholder="在这里写正文，或者点下面的大按钮让模型帮你续写。所有内容只存在你这台设备的浏览器里。"></textarea>
+<label>作者有话说（模型永远不会改动这里）</label>
+<textarea id="note" rows="2" placeholder="写给读者的话……"></textarea>
+</div>
+<div class="bigrow">
+<button class="primary" onclick="aiAction('next')">续写下一章</button>
+<button class="green" onclick="aiAction('continue')">继续写</button>
+<button onclick="aiAction('polish')">润色</button>
+<button onclick="aiAction('rewrite')">改写</button>
+<button onclick="aiAction('expand')">扩写</button>
+<button onclick="aiAction('shorten')">缩短</button>
+</div>
+<div class="row">
+<button onclick="aiAction('retitle')">换小标题</button>
+<button onclick="restorePrev()">恢复上一版</button>
+<button onclick="addChapter()">＋ 新章节</button>
+<button class="danger" onclick="deleteChapter()">删除本章</button>
+</div>
+<div class="card">
+<b>章节列表</b>
+<div id="chapterList" style="margin-top:10px"></div>
+</div>
+</section>
+
+<!-- 大纲 -->
+<section id="tab-outline">
+<div class="card">
+<label>全书大纲 / 人物 / 伏笔（每次调用模型都会带上）</label>
+<textarea id="outline" rows="16" placeholder="世界观、主线、人物表、伏笔回收计划……"></textarea>
+<div class="row">
+<button onclick="pushOutline(20)">续推大纲 20 章</button>
+<button onclick="pushOutline(30)">续推大纲 30 章</button>
+<button onclick="pushOutline(40)">续推大纲 40 章</button>
+</div>
+<p class="meta">续推结果先预览，你确认后才合并进大纲，不会直接覆盖。</p>
+</div>
+</section>
+
+<!-- 审核 -->
+<section id="tab-audit">
+<div class="card">
+<b>本地自查（不联网）</b>
+<div id="auditResult" style="margin-top:10px"></div>
+<div class="row"><button onclick="runAudit()">重新自查本章</button>
+<button onclick="aiAction('audit')">让模型审一遍（只报告，不改文）</button></div>
+<pre id="auditAi" style="display:none"></pre>
+</div>
+</section>
+
+<!-- 书架 -->
+<section id="tab-shelf">
+<div class="card">
+<b>我的书</b>
+<div id="bookList" style="margin-top:10px"></div>
+<label>新书书名</label><input id="newBookTitle" placeholder="例如：我在山门送外卖">
+<label>题材 / 一句话简介</label><input id="newBookGenre" placeholder="修仙脑洞 · 轻松爽文">
+<div class="row"><button class="primary" style="padding:12px 20px" onclick="addBook()">＋ 新建一本书</button>
+<button class="danger" onclick="deleteBook()">删除当前书</button></div>
+</div>
+</section>
+
+<!-- 导出 -->
+<section id="tab-export">
+<div class="card">
+<b>导出</b>
+<div class="row">
+<button onclick="exportBook('txt')">导出全书 TXT</button>
+<button onclick="exportBook('md')">导出全书 Markdown</button>
+<button onclick="exportChapter()">导出本章 TXT</button>
+<button onclick="copyBook()">复制全书</button>
+</div>
+<b>备份 / 迁移</b>
+<div class="row">
+<button onclick="backup()">导出备份 JSON</button>
+<label style="margin:0"><span class="row" style="margin:0"><button type="button" onclick="document.getElementById('importFile').click()">导入备份 JSON</button></span></label>
+<input type="file" id="importFile" accept=".json" style="display:none">
+</div>
+<p class="meta">备份不包含你的 API Key。换设备时导入备份，再在设置里重新填模型。</p>
+</div>
+</section>
+
+<!-- 设置 -->
+<section id="tab-settings">
+<div class="card">
+<b>模型设置（OpenAI 兼容接口）</b>
+<p class="meta">填你自己的接口地址、Key 和模型名，只保存在本机浏览器 localStorage，不会上传到任何服务器（除了你填的接口本身）。支持 OpenAI、DeepSeek、通义、智谱、Moonshot、各类中转站等兼容 <span class="kbd">/v1/chat/completions</span> 的服务。</p>
+<label>接口地址 Base URL</label>
+<input id="cfgBase" placeholder="https://api.openai.com/v1">
+<label>API Key</label>
+<input id="cfgKey" type="password" placeholder="sk-…" autocomplete="off">
+<label>主笔模型（写正文）</label>
+<input id="cfgModel" placeholder="例如 gpt-4o / deepseek-chat / qwen-max">
+<label>辅助模型（章纲/审核，可留空=用主笔）</label>
+<input id="cfgModelAux" placeholder="可留空">
+<label>单章目标字数</label>
+<input id="cfgWords" type="number" min="500" max="8000" step="100">
+<label>写作系统提示词（可改）</label>
+<textarea id="cfgSystem" rows="8"></textarea>
+<div class="row">
+<button class="primary" style="padding:12px 20px" onclick="saveSettings()">保存设置</button>
+<button onclick="testModel()">测试连接</button>
+</div>
+<p class="meta" id="cfgHint"></p>
+</div>
+</section>
+</main>
+
+<div id="status"><span id="statusText"></span><button id="cancelBtn" onclick="cancelAI()">取消</button></div>
+
+<dialog id="previewDlg">
+<h3 style="margin-top:0" id="previewTitle">预览</h3>
+<pre id="previewBody"></pre>
+<div class="row">
+<button class="primary" style="padding:12px 20px" id="previewOk">确认采用</button>
+<button onclick="document.getElementById('previewDlg').close()">放弃</button>
+</div>
+</dialog>
+
+<script>
+"use strict";
+const LS_KEY="novel-writing-studio-v1";
+const DEFAULT_SYSTEM=[
+"你是一位经验丰富的中文网络小说作者，正在帮作者续写长篇连载。",
+"硬性要求：",
+"1. 文笔逻辑连贯，人物、境界、时间线不能乱串；前后设定以大纲和上文为准。",
+"2. 真人感：多用具体生活细节、动作和口语化对白，少用套话和总结式旁白。",
+"3. 不用生僻字；对白引号克制，长对白才加引号，短句可融入叙述。",
+"4. 每章有明确推进和爽点/情绪点，章末留钩子。",
+"5. 只输出正文（或被要求的内容），不要解释、不要道歉、不要加作者有话说。",
+"6. 避免高频AI腔词汇：仿佛、心中一凛、眼中闪过、嘴角勾起、倒吸一口凉气、恐怖如斯、命运的齿轮、瞳孔一缩、如遭雷击等。"
+].join("\n");
+let state=load()||seed();
+let aborter=null, previewCallback=null;
+
+function seed(){
+const book={id:uid(),title:"我的第一本书",genre:"",outline:"\n\n\n\n\n\n\n",
+chapters:[{id:uid(),title:"第1章 开头",body:"",note:"",prev:""}]};
+return {books:[book],bookId:book.id,chapterId:book.chapters[0].id,
+settings:{base:"",key:"",model:"",modelAux:"",words:2500,system:DEFAULT_SYSTEM}};
+}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function load(){try{return JSON.parse(localStorage.getItem(LS_KEY))}catch(e){return null}}
+function save(){localStorage.setItem(LS_KEY,JSON.stringify(state))}
+function book(){return state.books.find(b=>b.id===state.bookId)||state.books[0]}
+function chapter(){const b=book();return b.chapters.find(c=>c.id===state.chapterId)||b.chapters[0]}
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function countWords(s){return (String(s||"").match(/[\u4e00-\u9fff]/g)||[]).length}
+function toast(msg,showCancel){
+const el=document.getElementById("status");
+document.getElementById("statusText").textContent=msg;
+document.getElementById("cancelBtn").style.display=showCancel?"":"none";
+el.style.display="block";
+if(!showCancel)setTimeout(()=>{if(!aborter)el.style.display="none"},3200);
+}
+
+/* ---------- 渲染 ---------- */
+function render(){
+const b=book(),c=chapter();
+state.bookId=b.id;state.chapterId=c.id;
+document.getElementById("bookMeta").textContent="《"+b.title+"》"+(b.genre?" · "+b.genre:"")+" · 共 "+b.chapters.length+" 章 · 全书约 "+b.chapters.reduce((n,x)=>n+countWords(x.body),0)+" 字";
+setVal("chapterTitle",c.title);setVal("body",c.body);setVal("note",c.note);setVal("outline",b.outline);
+document.getElementById("wordCount").textContent="（本章约 "+countWords(c.body)+" 字）";
+document.getElementById("chapterList").innerHTML=b.chapters.map((x,i)=>
+`<div class="listitem ${x.id===c.id?"on":""}" onclick="openChapter('${x.id}')"><span>${esc(x.title)||"未命名"}</span><span class="meta">${countWords(x.body)} 字</span></div>`).join("");
+document.getElementById("bookList").innerHTML=state.books.map(x=>
+`<div class="listitem ${x.id===b.id?"on":""}" onclick="openBook('${x.id}')"><span>《${esc(x.title)}》</span><span class="meta">${x.chapters.length} 章</span></div>`).join("");
+const s=state.settings;
+setVal("cfgBase",s.base);setVal("cfgKey",s.key);setVal("cfgModel",s.model);
+setVal("cfgModelAux",s.modelAux);setVal("cfgWords",s.words);setVal("cfgSystem",s.system||DEFAULT_SYSTEM);
+save();
+}
+function setVal(id,v){const el=document.getElementById(id);if(document.activeElement!==el)el.value=v||""}
+function syncFromUI(){
+const b=book(),c=chapter();
+c.title=document.getElementById("chapterTitle").value;
+c.body=document.getElementById("body").value;
+c.note=document.getElementById("note").value;
+b.outline=document.getElementById("outline").value;
+save();
+}
+["chapterTitle","body","note","outline"].forEach(id=>{
+document.addEventListener("DOMContentLoaded",()=>{
+document.getElementById(id).addEventListener("input",()=>{syncFromUI();
+document.getElementById("wordCount").textContent="（本章约 "+countWords(chapter().body)+" 字）";});
+});
+});
+document.getElementById("tabs").addEventListener("click",e=>{
+const btn=e.target.closest("button");if(!btn)return;
+document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===btn));
+document.querySelectorAll("main section").forEach(x=>x.classList.toggle("on",x.id==="tab-"+btn.dataset.tab));
+if(btn.dataset.tab==="audit")runAudit();
+render();
+});
+
+/* ---------- 书 / 章 ---------- */
+function openBook(id){syncFromUI();state.bookId=id;state.chapterId=book().chapters[0].id;render();toast("已打开《"+book().title+"》")}
+function openChapter(id){syncFromUI();state.chapterId=id;render()}
+function addBook(){
+const t=document.getElementById("newBookTitle").value.trim();if(!t)return toast("先填书名");
+const b={id:uid(),title:t,genre:document.getElementById("newBookGenre").value.trim(),
+outline:"\n\n\n\n\n\n\n",
+chapters:[{id:uid(),title:"第1章 开头",body:"",note:"",prev:""}]};
+state.books.push(b);state.bookId=b.id;state.chapterId=b.chapters[0].id;render();toast("新书已建好");
+}
+function deleteBook(){
+if(state.books.length<=1)return toast("至少留一本书");
+if(!confirm("确定删除《"+book().title+"》？全书章节都会没，建议先导出备份。"))return;
+state.books=state.books.filter(b=>b.id!==state.bookId);
+state.bookId=state.books[0].id;state.chapterId=state.books[0].chapters[0].id;render();toast("已删除");
+}
+function addChapter(){
+syncFromUI();const b=book();
+const c={id:uid(),title:"第"+(b.chapters.length+1)+"章 ",body:"",note:"",prev:""};
+b.chapters.push(c);state.chapterId=c.id;render();
+}
+function deleteChapter(){
+syncFromUI();const b=book(),c=chapter();
+if(b.chapters.length<=1)return toast("至少留一章");
+if(!confirm("确定删除「"+c.title+"」？这一章正文会没。"))return;
+b.chapters=b.chapters.filter(x=>x.id!==c.id);
+state.chapterId=b.chapters[b.chapters.length-1].id;render();toast("本章已删除");
+}
+function restorePrev(){
+const c=chapter();if(!c.prev)return toast("没有上一版可恢复");
+const cur=c.body;c.body=c.prev;c.prev=cur;render();toast("已恢复上一版（再点一次可换回）");
+}
+
+/* ---------- 设置 ---------- */
+function saveSettings(){
+state.settings={
+base:document.getElementById("cfgBase").value.trim().replace(/\/+$/,""),
+key:document.getElementById("cfgKey").value.trim(),
+model:document.getElementById("cfgModel").value.trim(),
+modelAux:document.getElementById("cfgModelAux").value.trim(),
+words:parseInt(document.getElementById("cfgWords").value)||2500,
+system:document.getElementById("cfgSystem").value.trim()||DEFAULT_SYSTEM};
+save();toast("设置已保存到本机");
+}
+async function testModel(){
+saveSettings();
+try{const t=await callModel([{role:"user",content:"只回复两个字：收到"}],true);
+toast("连接成功，模型回复："+t.slice(0,30));}
+catch(e){toast("连接失败："+e.message)}
+}
+
+/* ---------- 模型调用（OpenAI 兼容，流式） ---------- */
+async function callModel(messages,useAux,onDelta){
+const s=state.settings;
+if(!s.base||!s.key||!s.model)throw new Error("先到「设置」填接口地址、Key 和模型名");
+const model=useAux?(s.modelAux||s.model):s.model;
+aborter=new AbortController();
+let resp;
+try{
+resp=await fetch(s.base+"/chat/completions",{method:"POST",signal:aborter.signal,
+headers:{"Content-Type":"application/json","Authorization":"Bearer "+s.key},
+body:JSON.stringify({model,messages,stream:!!onDelta,temperature:0.85})});
+}catch(e){aborter=null;throw new Error(e.name==="AbortError"?"已取消":("网络错误："+e.message+"（检查接口地址/CORS）"))}
+if(!resp.ok){const t=await resp.text().catch(()=> "");aborter=null;
+throw new Error("接口返回 "+resp.status+"："+t.slice(0,200))}
+if(!onDelta){const j=await resp.json();aborter=null;
+return (j.choices&&j.choices[0]&&j.choices[0].message.content)||""}
+const reader=resp.body.getReader(),dec=new TextDecoder();let buf="",full="";
+try{
+while(true){
+const {done,value}=await reader.read();if(done)break;
+buf+=dec.decode(value,{stream:true});
+const lines=buf.split("\n");buf=lines.pop();
+for(const line of lines){
+const t=line.trim();if(!t.startsWith("data:"))continue;
+const data=t.slice(5).trim();if(data==="[DONE]")continue;
+try{const j=JSON.parse(data);
+const d=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;
+if(d){full+=d;onDelta(full)}}catch(e){}
+}
+}
+}catch(e){aborter=null;if(e.name==="AbortError")throw new Error("已取消，草稿已保留");throw e}
+aborter=null;return full;
+}
+function cancelAI(){if(aborter)aborter.abort()}
+
+function contextMessages(task){
+const b=book(),c=chapter(),idx=b.chapters.indexOf(c);
+const prev=b.chapters.slice(Math.max(0,idx-2),idx)
+.map(x=>"\n"+x.body.slice(-3000)).join("\n\n");
+return [
+{role:"system",content:state.settings.system||DEFAULT_SYSTEM},
+{role:"user",content:
+"书名：《"+b.title+"》"+(b.genre?"\n题材："+b.genre:"")+
+"\n\n\n"+(b.outline||"（暂无）").slice(0,8000)+
+(prev?"\n\n\n"+prev:"")+
+"\n\n"+c.title+"\n"+(c.body||"（本章尚无正文）")+
+"\n\n"+task}
+];
+}
+
+async function aiAction(kind){
+syncFromUI();saveSettings();
+const b=book(),c=chapter(),words=state.settings.words;
+const tasks={
+next:"先在心里拟好下一章章纲，然后直接写下一章正文，约"+words+"字。第一行只写章节标题（第N章+有内容感的小标题），空一行后写正文。承接当前章结尾，章末留钩子。",
+continue:"接着当前章节已有正文往下写，约"+Math.max(800,Math.round(words/2))+"字，只输出续写部分，不要重复已有内容，不要加标题。",
+polish:"润色当前章节正文：保留剧情、人物和信息不变，改顺句子、去AI腔、加强真人感。只输出润色后的完整正文，不要标题。",
+rewrite:"改写当前章节：剧情走向不变，换叙述方式和细节，写得更好看。只输出改写后的完整正文，不要标题。",
+expand:"扩写当前章节：补动作、对话、心理和生活细节，篇幅约扩到原来的1.5倍，剧情不变。只输出扩写后的完整正文，不要标题。",
+shorten:"缩短当前章节：砍掉拖沓和重复，保留关键剧情与钩子，压到原来的约三分之二。只输出缩短后的完整正文，不要标题。",
+retitle:"根据当前章节内容，起5个有内容感、不剧透过头的小标题，每行一个，只输出标题列表，不要编号解释。",
+audit:"审核当前章节，只报告问题不改文：1)错别字/语病 2)逻辑与设定矛盾 3)AI腔高频词 4)节奏与钩子。逐条列出，没有问题就明说。"
+};
+const useAux=(kind==="audit"||kind==="retitle");
+toast("模型正在写…可点取消，草稿会保留",true);
+const before=c.body;
+try{
+let streamed="";
+const out=await callModel(contextMessages(tasks[kind]),useAux,
+(full)=>{streamed=full;
+if(kind==="continue")document.getElementById("body").value=before+"\n"+full;
+else if(["polish","rewrite","expand","shorten"].includes(kind))document.getElementById("body").value=full;});
+const text=(out||streamed).trim();
+if(!text)throw new Error("模型没有返回内容");
+if(kind==="next"){
+const lines=text.split("\n");let title=lines[0].trim(),body=text;
+if(/^第.+章/.test(title)){body=lines.slice(1).join("\n").trim()}
+else title="第"+(b.chapters.length+1)+"章 新章";
+const nc={id:uid(),title,body,note:"",prev:""};
+b.chapters.push(nc);state.chapterId=nc.id;render();toast("下一章已写好："+title);
+}else if(kind==="continue"){
+c.prev=before;c.body=before+"\n"+text;render();toast("续写完成");
+}else if(["polish","rewrite","expand","shorten"].includes(kind)){
+c.prev=before;c.body=text;render();toast("完成，可点「恢复上一版」对比");
+}else if(kind==="retitle"){
+showPreview("选一个小标题（确认后采用第一个，可自己再改）",text,()=>{
+const first=text.split("\n").map(x=>x.trim()).filter(Boolean)[0]||c.title;
+const num=(c.title.match(/^第[^章]*章/)||[""])[0];
+c.title=(num?num+" ":"")+first.replace(/^第[^章]*章\s*/,"");render();toast("小标题已换");
+});
+}else if(kind==="audit"){
+const el=document.getElementById("auditAi");el.style.display="block";el.textContent=text;
+toast("审核完成");
+}
+}catch(e){
+document.getElementById("body").value=before; /* 取消/失败保留草稿 */
+toast(e.message);
+}
+}
+
+async function pushOutline(n){
+syncFromUI();saveSettings();
+toast("正在续推 "+n+" 章大纲…",true);
+try{
+const out=await callModel(contextMessages(
+"根据全书大纲和已写章节，续推接下来"+n+"章的章节大纲：每章一行，写清本章事件、爽点/情绪点、章末钩子，并标注伏笔埋设与回收。只输出大纲列表。"),true);
+showPreview("续推大纲预览（确认后合并）",out.trim(),()=>{
+book().outline=(book().outline||"").trimEnd()+"\n\n\n"+out.trim();
+render();toast("已合并进大纲");
+});
+}catch(e){toast(e.message)}
+}
+function showPreview(title,text,cb){
+document.getElementById("previewTitle").textContent=title;
+document.getElementById("previewBody").textContent=text;
+previewCallback=cb;
+document.getElementById("previewDlg").showModal();
+}
+document.getElementById("previewOk").addEventListener("click",()=>{
+document.getElementById("previewDlg").close();
+if(previewCallback)previewCallback();previewCallback=null;
+});
+
+/* ---------- 本地审核 ---------- */
+const AI_WORDS=["仿佛","心中一凛","眼中闪过","嘴角勾起","倒吸一口凉气","恐怖如斯","命运的齿轮","不由得","瞳孔一缩","脸色一变","心头一震","浑身一震","如遭雷击","与此同时","千钧一发","电光火石","刹那间","不得不说","值得一提的是","毫无疑问"];
+function runAudit(){
+syncFromUI();const c=chapter(),t=c.body||"";
+const hits=AI_WORDS.map(w=>[w,t.split(w).length-1]).filter(x=>x[1]>0);
+const paras=t.split(/\n+/).map(x=>x.trim()).filter(x=>x.length>20);
+const seen={},dups=[];
+paras.forEach(p=>{if(seen[p])dups.push(p.slice(0,30));seen[p]=1});
+const quotes=(t.match(/“/g)||[]).length;
+document.getElementById("auditResult").innerHTML=
+`<p>本章约 <b>${countWords(t)}</b> 字 · ${paras.length} 段 · 对白引号 ${quotes} 处</p>`+
+`<p>AI腔高频词：${hits.length?hits.map(x=>esc(x[0])+"×"+x[1]).join("、"):"✅ 未命中"}</p>`+
+`<p>重复段落：${dups.length?"⚠️ "+dups.map(esc).join("；"):"✅ 无"}</p>`+
+`<p class="meta">本地自查只查硬伤；剧情、逻辑请用下面的模型审核。</p>`;
+}
+
+/* ---------- 导出 / 备份 ---------- */
+function download(name,text,type){
+const a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([text],{type:type||"text/plain;charset=utf-8"}));
+a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function bookText(md){
+const b=book();
+return (md?"# 《"+b.title+"》\n\n":"《"+b.title+"》\n\n")+
+b.chapters.map(c=>(md?"## ":"")+c.title+"\n\n"+c.body+(c.note?"\n\n"+c.note:"")).join("\n\n");
+}
+function exportBook(kind){syncFromUI();download(book().title+"."+kind,bookText(kind==="md"));toast("已导出")}
+function exportChapter(){syncFromUI();const c=chapter();
+download(c.title+".txt",c.title+"\n\n"+c.body+(c.note?"\n\n"+c.note:""));toast("已导出本章")}
+async function copyBook(){syncFromUI();
+try{await navigator.clipboard.writeText(bookText(false));toast("全书已复制")}
+catch(e){toast("复制失败，请用导出 TXT")}}
+function backup(){
+syncFromUI();
+const data=JSON.parse(JSON.stringify(state));
+if(data.settings)data.settings.key=""; /* 备份绝不带 Key */
+download("novel-writing-studio-backup.json",JSON.stringify(data,null,2),"application/json");
+toast("备份已导出（不含 API Key）");
+}
+document.getElementById("importFile").addEventListener("change",e=>{
+const f=e.target.files[0];if(!f)return;
+f.text().then(t=>{
+const data=JSON.parse(t);
+if(!data.books||!data.books.length)throw new Error("格式不对");
+const keepKey=state.settings.key;
+state=data;state.settings=state.settings||{};
+state.settings.key=keepKey; /* 导入不覆盖本机 Key */
+render();toast("备份已导入");
+}).catch(err=>toast("导入失败："+err.message));
+});
+
+render();
+</script>
+</body>
+</html>
